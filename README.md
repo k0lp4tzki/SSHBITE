@@ -168,3 +168,7 @@ Ohne `-c` liest SSHBITE die Konfiguration aus `$SSHBITE_CONFIG`, sonst aus `/etc
 Exit-Codes: 0 Scan fertig (auch mit `partial` oder nicht erreichbaren Hosts), 2 Konfigurationsfehler,
 3 Fehler am Einstiegshost (nicht erreichbar, Host-Key fehlt oder weicht ab, Anmeldung gescheitert,
 `sudo: FAILED`), 4 interner Fehler oder Abbruch mit Strg+C, 5 ein anderer Scan läuft noch.
+
+## Lizenz
+
+[MIT](LICENSE)
