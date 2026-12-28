@@ -10,8 +10,11 @@
 #             (a) ~/.ssh/known_hosts flips between a regular file and a symlink to /root/race-canary
 #             (b) ~/.ssh itself flips between the directory and a symlink to /root/race-dir
 #           every flip is a rename (mv -T), so each name is always either the one or the other.
-#   start fifo        the same user and canary; one loop flips ~/.ssh/known_hosts between a regular file, the
-#           symlink to /root/race-canary and a FIFO that nobody writes (opening it for reading blocks for ever).
+#   start fifo        the same user and canary; one loop flips ~/.ssh/known_hosts from a regular file to a FIFO that
+#           nobody writes (opening it for reading blocks for ever), to the symlink to /root/race-canary, and
+#           back. The FIFO must follow the file directly: a read blocks only if the collector's last check saw
+#           the file and its open meets the FIFO. With the symlink in between that takes two flips within
+#           milliseconds, and 200 runs can end without a single hit.
 #   start flood       racer gets 40 files ~/.ssh/fNN.pub of 1,000,000 bytes (5000 lines) - 40 MB, more than the
 #           transport's 32 MiB; then the user zvictim (later in /etc/passwd) with one authorized key, comment
 #           VICTIMBACKDOOR. No loop.
@@ -78,10 +81,10 @@ cd "$HOME" || exit 1
 while :; do
   printf 'racer.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA6jZpFBdpQjQ6yJ8bTt5jW4m5dQ1lDzW3gVq1r2s3t4\n' > .ssh/kh.file
   mv -T .ssh/kh.file .ssh/known_hosts
-  ln -s /root/race-canary .ssh/kh.link
-  mv -T .ssh/kh.link .ssh/known_hosts
   mkfifo .ssh/kh.fifo
   mv -T .ssh/kh.fifo .ssh/known_hosts
+  ln -s /root/race-canary .ssh/kh.link
+  mv -T .ssh/kh.link .ssh/known_hosts
 done
 LOOP
     loops=a

@@ -717,7 +717,7 @@ async def _collector_runs_deadline(entry, target: str, n: int) -> list[str | Non
 
 
 def test_i09_fifo_race(entry, ctl, state, evidence):
-    """racer flips ~/.ssh/known_hosts between a file, a symlink to a root-only canary and a FIFO (mv -T). 200
+    """racer flips ~/.ssh/known_hosts from a file to a FIFO to a symlink to a root-only canary (mv -T). 200
     collector runs through the gate per host: none hangs, each ends with #END within RUN_DEADLINE, no canary;
     afterwards no root process of sudo or sshbite-collect is left on the host."""
     rows = []
@@ -745,8 +745,8 @@ def test_i09_fifo_race(entry, ctl, state, evidence):
                     reasons[ln.split("\t", 1)[1]] = reasons.get(ln.split("\t", 1)[1], 0) + 1
         rows.append((host, hits, hung, hangs, complete, leaked, timed_out, runs_with_timeout, took, left, reasons))
     lines = ["# FIFO race (i09, check-4 finding 1): control and collector, per host", "",
-             "`lab/race.sh start fifo` on the host: user `racer` flips `~/.ssh/known_hosts` between a regular file, a",
-             "symlink to `/root/race-canary` (0600 root) and a FIFO that nobody writes, each with `mv -T`, in an endless",
+             "`lab/race.sh start fifo` on the host: user `racer` flips `~/.ssh/known_hosts` from a regular file to a",
+             "FIFO that nobody writes to a symlink to `/root/race-canary` (0600 root), each with `mv -T`, in an endless",
              "loop.", "",
              f"- **Control**: {RACE_RUNS} x `head -n 5 ~racer/.ssh/known_hosts` as root, each under `timeout 2`: "
              "how many saw the canary, how many blocked on the FIFO (hung).",
