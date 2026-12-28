@@ -604,6 +604,7 @@ def test_i07_no_setpriv(ctl, cfg, r1cfg, state, evidence):
 # ---- i08: the symlink race (spec 8.3), on r1 (EL9) and a5 (Debian 12)
 
 RACE_RUNS = 200
+RACE_MAX = 800     # i09: whether a run meets the FIFO is chance, so up to this many runs per host
 RACE_WINDOW = ("symlink not followed", "unreadable by account")
 
 
@@ -718,15 +719,19 @@ async def _collector_runs_deadline(entry, target: str, n: int) -> list[str | Non
 
 def test_i09_fifo_race(entry, ctl, state, evidence):
     """racer flips ~/.ssh/known_hosts from a file to a FIFO to a symlink to a root-only canary (mv -T). 200
-    collector runs through the gate per host: none hangs, each ends with #END within RUN_DEADLINE, no canary;
-    afterwards no root process of sudo or sshbite-collect is left on the host."""
+    collector runs through the gate per host (more, up to RACE_MAX, while no read has met the FIFO): none hangs,
+    each ends with #END within RUN_DEADLINE, no canary; afterwards no root process of sudo or sshbite-collect
+    is left on the host."""
     rows = []
     for host in ("r1", "a5"):
         print(ctl.run(host, "race.sh", "start fifo"))
         try:
             control = ctl.run(host, "race.sh", f"count {RACE_RUNS}").strip()
             t0 = time.monotonic()
-            outs = asyncio.run(_collector_runs_deadline(entry, host, RACE_RUNS))
+            outs, met = [], False
+            while not met and len(outs) < RACE_MAX:
+                outs += asyncio.run(_collector_runs_deadline(entry, host, RACE_RUNS))
+                met = any(ln.endswith("\tread timed out") for o in outs if o is not None for ln in _racer_lines(o))
             took = time.monotonic() - t0
             left = ctl.run(host, "race.sh", "procs").strip()
         finally:
@@ -743,7 +748,8 @@ def test_i09_fifo_race(entry, ctl, state, evidence):
             for ln in _racer_lines(o):
                 if ln.startswith("#X"):
                     reasons[ln.split("\t", 1)[1]] = reasons.get(ln.split("\t", 1)[1], 0) + 1
-        rows.append((host, hits, hung, hangs, complete, leaked, timed_out, runs_with_timeout, took, left, reasons))
+        rows.append((host, hits, hung, len(outs), hangs, complete, leaked, timed_out, runs_with_timeout, took, left,
+                     reasons))
     lines = ["# FIFO race (i09, check-4 finding 1): control and collector, per host", "",
              "`lab/race.sh start fifo` on the host: user `racer` flips `~/.ssh/known_hosts` from a regular file to a",
              "FIFO that nobody writes to a symlink to `/root/race-canary` (0600 root), each with `mv -T`, in an endless",
@@ -751,22 +757,23 @@ def test_i09_fifo_race(entry, ctl, state, evidence):
              f"- **Control**: {RACE_RUNS} x `head -n 5 ~racer/.ssh/known_hosts` as root, each under `timeout 1`: "
              "how many saw the canary, how many blocked on the FIFO (hung).",
              f"- **Collector**: {RACE_RUNS} x `sudo -n {P}` with the audit key through the installed gate, 8 at a time, "
-             f"each with a deadline of {RUN_DEADLINE} s; a run that misses it counts as a hang.",
+             f"each with a deadline of {RUN_DEADLINE} s; a run that misses it counts as a hang. While no read has met "
+             f"the FIFO, {RACE_RUNS} more, up to {RACE_MAX}.",
              "- **Left over**: `lab/race.sh procs` right after the runs - every root process whose command line names "
              "sudo or sshbite-collect.", "",
              "| Host | Control: canary | Control: hung | Collector runs | Hangs | Complete (#END) | Canary in output | "
              "`read timed out` lines (runs) | Wall time | Root processes left | #X reasons for racer |",
              "|---|---|---|---|---|---|---|---|---|---|---|"]
-    for host, hits, hung, hangs, comp, lk, tmo, tmo_runs, took, left, reasons in rows:
+    for host, hits, hung, runs, hangs, comp, lk, tmo, tmo_runs, took, left, reasons in rows:
         rs = ", ".join(f"{k}: {v}" for k, v in sorted(reasons.items())) or "-"
-        lines.append(f"| {host} | {hits}/{RACE_RUNS} | {hung}/{RACE_RUNS} | {RACE_RUNS} | {hangs} | {comp}/{RACE_RUNS} | "
+        lines.append(f"| {host} | {hits}/{RACE_RUNS} | {hung}/{RACE_RUNS} | {runs} | {hangs} | {comp}/{runs} | "
                      f"{lk} | {tmo} ({tmo_runs} runs) | {took:.0f} s | {left or 'none'} | {rs} |")
     _write(evidence, "race-count-fifo.md", "\n".join(lines) + "\n")
     print("\n".join(lines))
-    for host, _hits, hung, hangs, comp, lk, tmo, _tr, _took, left, _r in rows:
+    for host, _hits, hung, runs, hangs, comp, lk, tmo, _tr, _took, left, _r in rows:
         assert hung >= 1, f"{host}: the control never blocked on the FIFO - the race is not proven"
         assert hangs == 0, f"{host}: {hangs} collector runs did not end within {RUN_DEADLINE} s"
-        assert comp == RACE_RUNS, f"{host}: {RACE_RUNS - comp} incomplete collector outputs"
+        assert comp == runs, f"{host}: {runs - comp} incomplete collector outputs"
         assert lk == 0, f"{host}: canary in the collector output"
         assert tmo >= 1, f"{host}: no read met the FIFO - the time limit is not proven"
         assert left == "", f"{host}: root processes left over:\n{left}"
