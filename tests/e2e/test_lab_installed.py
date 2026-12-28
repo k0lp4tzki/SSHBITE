@@ -605,6 +605,9 @@ def test_i07_no_setpriv(ctl, cfg, r1cfg, state, evidence):
 
 RACE_RUNS = 200
 RACE_MAX = 800     # i09: whether a run meets the FIFO is chance, so up to this many runs per host
+# i09, sessions at a time on one connection: sshd counts a session that has just ended until it has cleaned it up,
+# so twice this number must fit into its MaxSessions (default 10), else it refuses a new one ("no more sessions")
+RACE_PARALLEL = 5
 RACE_WINDOW = ("symlink not followed", "unreadable by account")
 
 
@@ -702,7 +705,7 @@ async def _collector_runs_deadline(entry, target: str, n: int) -> list[str | Non
             cm = asyncssh.connect(LAB_HOSTS[target][0], 22, tunnel=jconn, username="sshbite", client_keys=[key],
                                   known_hosts=_known(target), config=None, agent_path=None, connect_timeout=15)
         async with cm as conn:
-            sem = asyncio.Semaphore(8)
+            sem = asyncio.Semaphore(RACE_PARALLEL)
 
             async def one():
                 async with sem:
@@ -756,9 +759,9 @@ def test_i09_fifo_race(entry, ctl, state, evidence):
              "loop.", "",
              f"- **Control**: {RACE_RUNS} x `head -n 5 ~racer/.ssh/known_hosts` as root, each under `timeout 1`: "
              "how many saw the canary, how many blocked on the FIFO (hung).",
-             f"- **Collector**: {RACE_RUNS} x `sudo -n {P}` with the audit key through the installed gate, 8 at a time, "
-             f"each with a deadline of {RUN_DEADLINE} s; a run that misses it counts as a hang. While no read has met "
-             f"the FIFO, {RACE_RUNS} more, up to {RACE_MAX}.",
+             f"- **Collector**: {RACE_RUNS} x `sudo -n {P}` with the audit key through the installed gate, "
+             f"{RACE_PARALLEL} at a time, each with a deadline of {RUN_DEADLINE} s; a run that misses it "
+             f"counts as a hang. While no read has met the FIFO, {RACE_RUNS} more, up to {RACE_MAX}.",
              "- **Left over**: `lab/race.sh procs` right after the runs - every root process whose command line names "
              "sudo or sshbite-collect.", "",
              "| Host | Control: canary | Control: hung | Collector runs | Hangs | Complete (#END) | Canary in output | "
