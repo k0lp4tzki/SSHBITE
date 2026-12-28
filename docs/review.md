@@ -267,7 +267,7 @@ mindestens einer davon muss auf den getauschten Zustand getroffen sein (`symlink
 `unreadable by account`). Die Zählungen stehen in `evidence/hardening/race-count.md`.
 
 Die FIFO-Variante (`i09_fifo_race`, `lab/race.sh start fifo`) wechselt `~/.ssh/known_hosts` von einer Datei zu einer
-FIFO zu einem Symlink und zurück. Die Kontrolle (root, `head` unter `timeout 2`) muss mindestens einmal blockieren;
+FIFO zu einem Symlink und zurück. Die Kontrolle (root, `head` unter `timeout 1`) muss mindestens einmal blockieren;
 200 Collector-Läufe durch das Gate pro Host müssen alle innerhalb von 30 s mit `#END` enden, mindestens einer muss
 `read timed out` melden, und danach darf kein Root-Prozess von `sudo` oder `sshbite-collect` auf dem Host übrig sein
 (`evidence/hardening/race-count-fifo.md`). `i10_flood` flutet `~/.ssh` eines Benutzers mit 40 Dateien zu je 1 MB und

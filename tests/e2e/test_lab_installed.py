@@ -748,7 +748,7 @@ def test_i09_fifo_race(entry, ctl, state, evidence):
              "`lab/race.sh start fifo` on the host: user `racer` flips `~/.ssh/known_hosts` from a regular file to a",
              "FIFO that nobody writes to a symlink to `/root/race-canary` (0600 root), each with `mv -T`, in an endless",
              "loop.", "",
-             f"- **Control**: {RACE_RUNS} x `head -n 5 ~racer/.ssh/known_hosts` as root, each under `timeout 2`: "
+             f"- **Control**: {RACE_RUNS} x `head -n 5 ~racer/.ssh/known_hosts` as root, each under `timeout 1`: "
              "how many saw the canary, how many blocked on the FIFO (hung).",
              f"- **Collector**: {RACE_RUNS} x `sudo -n {P}` with the audit key through the installed gate, 8 at a time, "
              f"each with a deadline of {RUN_DEADLINE} s; a run that misses it counts as a hang.",

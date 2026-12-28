@@ -19,7 +19,7 @@
 #           transport's 32 MiB; then the user zvictim (later in /etc/passwd) with one authorized key, comment
 #           VICTIMBACKDOOR. No loop.
 #   count N the control: N x `head -n 5 ~racer/.ssh/known_hosts` as root; prints how many saw the canary
-#           ("control H/N"); in mode fifo each read gets 2 s (timeout) and the hangs are counted too
+#           ("control H/N"); in mode fifo each read gets 1 s (timeout) and the hangs are counted too
 #           ("control H/N hung M/N"). A reader with root's rights follows the links and blocks on the FIFO -
 #           this is what the collector must never do.
 #   procs   prints every process of root whose command line names sudo or sshbite-collect (from /proc: the
@@ -130,7 +130,7 @@ count() {
     while [ "$i" -lt "$n" ]; do
       i=$((i + 1))
       r=0
-      o=$(timeout -k 1 2 head -n 5 "$H/.ssh/known_hosts" 2>/dev/null) || r=$?
+      o=$(timeout -k 1 1 head -n 5 "$H/.ssh/known_hosts" 2>/dev/null) || r=$?
       if [ "$r" = 124 ] || [ "$r" = 137 ]; then hung=$((hung + 1)); fi
       case "$o" in *RACE-CANARY*) hits=$((hits + 1)) ;; esac
     done
